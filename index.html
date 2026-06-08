@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Casino Evolutivo 2D con Sonido</title>
+    <style>
+        body {
+            background-color: #1a1a2e;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .ceguera {
+            filter: blur(8px) grayscale(100%);
+            pointer-events: none; 
+        }
+
+        #juego-principal { transition: filter 0.5s; }
+        h1 { color: #f9ca24; font-size: 24px; }
+        
+        #monedas-display {
+            font-size: 22px; background: #222f3e; display: inline-block;
+            padding: 10px 20px; border-radius: 10px; border: 2px solid #10ac84; margin-bottom: 20px;
+        }
+        .monedas-texto { color: #10ac84; font-weight: bold; }
+
+        .panel {
+            background: #2c3e50; border-radius: 15px; padding: 15px;
+            margin: 10px auto; max-width: 500px; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        #menu-doctor {
+            background: #2d3436; border: 4px solid #e74c3c; position: fixed;
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 9999; width: 90%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+
+        .btn {
+            background: #34495e; color: white; border: 2px solid #576574;
+            padding: 12px 10px; margin: 5px 0; border-radius: 8px; font-size: 16px;
+            cursor: pointer; width: 100%; transition: 0.2s; box-sizing: border-box;
+        }
+
+        .btn:hover { background: #576574; }
+        .btn:active { transform: scale(0.98); }
+
+        .btn-slots { background: #ff9f43; border-color: #ee5253; color: #222; font-weight: bold; }
+        .btn-math { background: #0abde3; border-color: #2e86de; }
+        .btn-risk { background: #ee5253; border-color: #b33939; font-weight: bold; }
+        .btn-floppa { background: #9b59b6; border-color: #8e44ad; }
+        .btn-gray { background: #7f8c8d; border-color: #95a5a6; }
+
+        #consola {
+            background: #111; color: #f1f2f6; padding: 15px; border-radius: 10px;
+            height: 120px; overflow-y: auto; font-family: monospace; text-align: left;
+            margin-top: 20px; border: 2px solid #576574; font-size: 14px;
+        }
+
+        .slots-display {
+            font-size: 40px; letter-spacing: 15px; background: #000;
+            padding: 10px; border-radius: 10px; margin: 15px 0; border: 3px solid #f9ca24;
+        }
+    </style>
+</head>
+<body onclick="initAudio()"> <!-- Iniciar audio al primer toque de la pantalla -->
+
+    <!-- Menú del Doctor Estafador -->
+    <div class="panel" id="menu-doctor" style="display: none;">
+        <h3 style="color: #ff7675; margin-top: 0;">👨‍⚕️ Doctor Estafador</h3>
+        <p><strong>"¡Jaja! Ten la cura para tus ojos... ¡¡AHORA DAME 112 DE TU DINERO!!"</strong></p>
+        <p style="color: #ffeaa7; font-size: 14px;"><em>*Te cobra 112 monedas a la fuerza*</em></p>
+        <p>¿Qué vas a hacer con este doctor tramposo?</p>
+        <button class="btn btn-risk" onclick="resolverDoctor(true)">👊 ¡DARLE UNA PALIZA!</button>
+        <button class="btn btn-gray" onclick="resolverDoctor(false)">😔 Dejarlo ir</button>
+    </div>
+
+    <!-- Juego Base -->
+    <div id="juego-principal">
+        <h1>🎮 Casino Evolutivo 2D 🎮</h1>
+        
+        <div id="monedas-display">
+            💰 Monedas: <span id="monedas" class="monedas-texto">10</span>
+        </div>
+
+        <div class="panel" id="menu-principal">
+            <h3>¿Qué quieres hacer?</h3>
+            <button class="btn btn-slots" onclick="sonidoClick(); mostrarZonas()">🎰 Máquinas Tragamonedas</button>
+            <button class="btn btn-math" onclick="sonidoClick(); minijuegoMatematico()">🧠 Minijuego Mental</button>
+            <button class="btn btn-risk" onclick="sonidoClick(); misionRiesgosa()">🕶️ Misión de Riesgo</button>
+            <button class="btn btn-floppa" onclick="acariciarFloppa()">🐱👑 Acariciar a Floppa</button>
+        </div>
+
+        <div class="panel" id="menu-zonas" style="display: none;">
+            <h3>🗺️ Elige una Zona</h3>
+            <button class="btn" onclick="jugarTragamonedas(1)">1. El Barrio (Cuesta 2)</button>
+            <button class="btn" onclick="jugarTragamonedas(2)">2. La Ciudad (Cuesta 100)</button>
+            <button class="btn" onclick="jugarTragamonedas(3)">3. La Luna (Cuesta 100M)</button>
+            <button class="btn" onclick="jugarTragamonedas(4)">4. El Futuro (Cuesta 1000T)</button>
+            <button class="btn btn-gray" onclick="sonidoClick(); volverMenu()">⬅️ Volver</button>
+            <div class="slots-display" id="slots-ui">❓❓❓</div>
+        </div>
+
+        <div id="consola">Bienvenido al casino. ¡Toca la pantalla para activar el sonido y elige una opción!</div>
+    </div>
+
+    <script>
+        // --- SISTEMA DE AUDIO 8-BITS ---
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+        }
+
+        function playTone(freq, type, duration) {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function sonidoClick() { playTone(600, 'square', 0.1); }
+        function sonidoGiro() { playTone(800, 'sine', 0.05); }
+        function sonidoGanar() {
+            playTone(400, 'square', 0.1);
+            setTimeout(() => playTone(600, 'square', 0.1), 100);
+            setTimeout(() => playTone(800, 'square', 0.3), 200);
+        }
+        function sonidoPerder() {
+            playTone(300, 'sawtooth', 0.2);
+            setTimeout(() => playTone(200, 'sawtooth', 0.4), 200);
+        }
+        function sonidoGolpe() {
+            playTone(150, 'square', 0.1);
+            setTimeout(() => playTone(100, 'square', 0.2), 100);
+        }
+        function sonidoGato() {
+            playTone(700, 'sine', 0.2);
+            setTimeout(() => playTone(900, 'sine', 0.3), 150);
+        }
+        // -------------------------------
+
+        let monedas = 10;
+        let contadorJuegos = 0;
+        let girando = false; // Para evitar que presiones los botones mientras gira
+
+        const displayMonedas = document.getElementById("monedas");
+        const consola = document.getElementById("consola");
+        const menuPrincipal = document.getElementById("menu-principal");
+        const menuZonas = document.getElementById("menu-zonas");
+        const menuDoctor = document.getElementById("menu-doctor");
+        const slotsUi = document.getElementById("slots-ui");
+        const juegoPrincipal = document.getElementById("juego-principal");
+
+        function log(mensaje) {
+            consola.innerHTML += `<br>👉 ${mensaje}`;
+            consola.scrollTop = consola.scrollHeight;
+        }
+
+        function actualizarMonedas() { displayMonedas.innerText = monedas; }
+
+        function mostrarZonas() {
+            menuPrincipal.style.display = "none";
+            menuZonas.style.display = "block";
+            slotsUi.innerText = "❓❓❓";
+        }
+
+        function volverMenu() {
+            menuZonas.style.display = "none";
+            menuPrincipal.style.display = "block";
+        }
+
+        function jugarTragamonedas(zonaSeleccionada) {
+            if (girando) return; // Si ya está girando, no hacer nada
+            sonidoClick();
+
+            let costo, figuras, premioMayor, premioDoble, nombreZona;
+
+            if (zonaSeleccionada === 1) { costo = 2; figuras = ["🍎", "💎", "🧟"]; premioMayor = 15; premioDoble = 4; nombreZona = "El Barrio"; } 
+            else if (zonaSeleccionada === 2) { costo = 100; figuras = ["🚗", "🍕", "🛹"]; premioMayor = 800; premioDoble = 200; nombreZona = "La Ciudad"; } 
+            else if (zonaSeleccionada === 3) { costo = 100000000; figuras = ["🚀", "👽", "🪐"]; premioMayor = 800000000; premioDoble = 200000000; nombreZona = "La Luna"; } 
+            else if (zonaSeleccionada === 4) { costo = 1000000000000; figuras = ["🤖", "🌌", "⏳"]; premioMayor = 9000000000000; premioDoble = 2000000000000; nombreZona = "El Futuro"; }
+
+            if (monedas < costo) {
+                log(`❌ No te alcanza en ${nombreZona}. Cuesta ${costo} monedas.`);
+                sonidoPerder();
+                return;
+            }
+
+            monedas -= costo;
+            contadorJuegos++;
+            actualizarMonedas();
+            log(`🎰 Girando en ${nombreZona}...`);
+
+            if (contadorJuegos >= 3) {
+                setTimeout(eventoCeguera, 500);
+                return;
+            }
+
+            girando = true;
+            let giros = 0;
+            
+            // Animación y sonido de la máquina girando
+            let intervalo = setInterval(() => {
+                sonidoGiro();
+                slotsUi.innerText = figuras[Math.floor(Math.random() * figuras.length)] + figuras[Math.floor(Math.random() * figuras.length)] + figuras[Math.floor(Math.random() * figuras.length)];
+                giros++;
+
+                if (giros > 10) { // Se detiene después de 10 "vueltas"
+                    clearInterval(intervalo);
+                    girando = false;
+                    
+                    let r1 = figuras[Math.floor(Math.random() * figuras.length)];
+                    let r2 = figuras[Math.floor(Math.random() * figuras.length)];
+                    let r3 = figuras[Math.floor(Math.random() * figuras.length)];
+                    slotsUi.innerText = r1 + r2 + r3;
+
+                    if (r1 === r2 && r2 === r3) {
+                        log(`🎉 ¡JACKPOT! Ganaste ${premioMayor} monedas.`);
+                        monedas += premioMayor;
+                        sonidoGanar();
+                    } else if (r1 === r2 || r2 === r3 || r1 === r3) {
+                        log(`✨ ¡Dos iguales! Ganas ${premioDoble} monedas.`);
+                        monedas += premioDoble;
+                        sonidoGanar();
+                    } else {
+                        log(`😢 No hubo suerte.`);
+                        sonidoPerder();
+                    }
+                    actualizarMonedas();
+                }
+            }, 80); // Velocidad del giro
+        }
+
+        function eventoCeguera() {
+            sonidoPerder();
+            juegoPrincipal.classList.add("ceguera");
+            log("¡¡¡DIOS MÍO, JUGASTE DEMASIADO Y TE DIO CEGUERA!!! 😭😭😭");
+            slotsUi.innerText = "😵😵😵";
+            
+            setTimeout(() => {
+                menuDoctor.style.display = "block";
+            }, 1200);
+        }
+
+        function resolverDoctor(darPaliza) {
+            monedas -= 112; 
+            menuDoctor.style.display = "none";
+            juegoPrincipal.classList.remove("ceguera"); 
+
+            if (darPaliza) {
+                sonidoGolpe();
+                log("👁️ Recuperas la vista.");
+                log("👊 ¡¡PUM, PAM, TRACATE!! Le diste una paliza al doctor y le robaste 500 monedas.");
+                monedas += 500;
+                setTimeout(sonidoGanar, 500); // Suena ganar después de la paliza
+            } else {
+                sonidoPerder();
+                log("👁️ Recuperas la vista.");
+                log("😔 Fuiste un buen ciudadano, perdiste 112 monedas y dejaste ir al estafador.");
+            }
+            
+            contadorJuegos = 0; 
+            actualizarMonedas();
+            volverMenu(); 
+        }
+
+        function minijuegoMatematico() {
+            let num1 = Math.floor(Math.random() * 10) + 1;
+            let num2 = Math.floor(Math.random() * 10) + 1;
+            let correcto = num1 + num2;
+            
+            let respuesta = prompt(`🧠 Minijuego Mental 🧠\n¿Cuánto es ${num1} + ${num2}?`);
+            
+            if (respuesta !== null && parseInt(respuesta) === correcto) {
+                log(`🎉 ¡Correcto! Sumas 5 monedas.`);
+                monedas += 5;
+                sonidoGanar();
+            } else {
+                log(`❌ Incorrecto o cancelado.`);
+                sonidoPerder();
+            }
+            actualizarMonedas();
+        }
+
+        function misionRiesgosa() {
+            log("🕶️ Iniciando Misión de Riesgo...");
+            setTimeout(() => {
+                if (Math.random() > 0.5) {
+                    let botin = Math.floor(Math.random() * 7) + 6;
+                    log(`🤫 ¡Éxito! Botín de ${botin} monedas.`);
+                    monedas += botin;
+                    sonidoGanar();
+                } else {
+                    log(`👊 ¡Paliza en la calle! Pierdes 3 monedas.`);
+                    monedas -= 3;
+                    if (monedas < 0) monedas = 0;
+                    sonidoGolpe();
+                }
+                actualizarMonedas();
+            }, 800);
+        }
+
+        function acariciarFloppa() {
+            sonidoGato();
+            log("🐱 (◣_◢) Purr... ¡Floppa te regala 300 monedas mágicas!");
+            monedas += 300;
+            actualizarMonedas();
+        }
+    </script>
+</body>
+</html>
